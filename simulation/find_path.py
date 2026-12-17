@@ -5,20 +5,29 @@ import numpy as np
 import heapq
 from simulation.path_planner import *
 import time
+
 # ============================================================================
 # CONFIGURATION CONSTANTS
 # ============================================================================
 
 TABLE_WIDTH = 255  # (cm)
-TABLE_HEIGHT = 129  # (cm)
+TABLE_LENGTH = 129  # (cm)
 
 BALL_DIAMETER = 6  # Ball diameter (cm)
 BALL_RADIUS = BALL_DIAMETER / 2  # Ball radius (cm)
 SAFETY_DISTANCE_BALL = 5  #distance to stay away from the balls (cm)
 
-ROBOT_WIDTH = 24 # cm
-ROBOT_LENGTH = 24 # cm
-ROBOT_RADIUS = max(ROBOT_LENGTH, ROBOT_WIDTH)//2 #cm
+ROBOT_WIDTH = 27.67 # cm
+ROBOT_LENGTH = 27.67 # cm
+ROBOT_RADIUS = max(ROBOT_LENGTH, ROBOT_WIDTH)/2 #cm
+
+WHEEL_WIDTH = 7.0 # cm
+WHEEL_LENGTH = 8.15 # cm
+WHEEL_RADIUS = max(WHEEL_WIDTH, WHEEL_LENGTH)/2 #cm
+
+LENGTH_DISTANCE_BETWEEN_WHEELS = 17.77 # cm
+WIDTH_DISTANCE_BETWEEN_WHEELS = 17.77 # cm
+
 
 CUE_OFFSET = 10 # cm
         
@@ -28,10 +37,8 @@ CUE_OFFSET = 10 # cm
 # ============================================================================
 
 # input_positions = [
-#     (random.randint(int(BALL_RADIUS), int(TABLE_WIDTH - BALL_RADIUS)), random.randint(int(BALL_RADIUS), int(TABLE_HEIGHT - BALL_RADIUS)))
-#         for _ in range(16)
-    
-# ]
+#      (random.randint(int(BALL_RADIUS), int(TABLE_WIDTH - BALL_RADIUS)), random.randint(int(BALL_RADIUS), int(TABLE_HEIGHT - BALL_RADIUS)))
+#          for _ in range(16) ]
 
 # If a ball is off the table his position is (0, 0)
 
@@ -43,6 +50,11 @@ class Point:
     def __init__ (self, x: float, y: float):
         self.x = x
         self.y = y
+        self.r = math.sqrt(x*x + y*y)
+        self.theta = math.atan2(y, x)
+
+    def distance_to(self, point):
+        return math.sqrt(self.r**2 + point.r**2)
 
 class Line:
     def __init__(self, p1 : Point, p2 : Point):
@@ -74,14 +86,49 @@ class Pocket:
     def __str__(self):
         return f"X {self.pos.x}, Y {self.pos.y}"
 
+
+def if_valid_robot_location(pos: Point):
+    return (ROBOT_WIDTH  / 2 <= pos.x <= TABLE_WIDTH - ROBOT_WIDTH / 2  and
+            ROBOT_LENGTH  / 2 <= pos.y <= TABLE_LENGTH - ROBOT_LENGTH / 2)
+
+def calc_x(r: float, theta: float) -> float:
+    return r * math.cos(theta)
+
+def calc_y(r: float, theta: float) -> float:
+    return r * math.sin(theta)
+
+def find_two_wheels(theta: float, a:float, b:float):
+    phi = math.atan2(b, a)
+    r = math.sqrt(b**2 + a**2)
+    return [Point(calc_x(r, theta + phi), calc_y(r, theta + phi)), Point(calc_x(r, theta -phi), calc_y(r, theta - phi))]
+
+def get_wheels_position(pos: Point, theta: float, orientation: int):
+        wheels = []
+        d = pos.distance_to(Point(0,0))
+        if orientation == 0:
+            a1 = d - LENGTH_DISTANCE_BETWEEN_WHEELS / 2
+            a2 = d + LENGTH_DISTANCE_BETWEEN_WHEELS / 2
+            b = WIDTH_DISTANCE_BETWEEN_WHEELS / 2
+        else:
+            a1 = d - WIDTH_DISTANCE_BETWEEN_WHEELS / 2
+            a2 = d + WIDTH_DISTANCE_BETWEEN_WHEELS / 2
+            b = LENGTH_DISTANCE_BETWEEN_WHEELS / 2
+        wheels += find_two_wheels(theta, a1, b)
+        wheels += find_two_wheels(theta, a2, b)
+        return wheels
+
 class Robot:
     def __init__(self):
-        self.pos = (ROBOT_WIDTH, ROBOT_LENGTH)
+        self.pos = (ROBOT_WIDTH / 2, ROBOT_LENGTH / 2) # center of the robot
+        self.theta = 0 # Angle between the robot's orientation and the x-axis
     def get_pos(self):
         return self.pos
     def set_pos(self, pos):
         self.pos = pos
-
+    def get_theta(self):
+        return self.theta
+    def set_theta(self, theta):
+        self.theta = theta
 
 class Table:
     def __init__(self, corners : List[Point], pockets : List[Pocket],
@@ -125,7 +172,15 @@ class Table:
                     
         return True
 
-    
+    def can_robot_pass(self, v1: Point, v2: Point, forbidden_areas : List[Union[Circle, Line]]) -> bool:
+        theta = math.atan2(v2.y - v1.y, v1.x - v1.x)
+        wheels_pos_v1 = get_wheels_position(v1, theta, 0)
+        wheels_pos_v2 = get_wheels_position(v1, theta, 0)
+        left = [wheels_pos_v1[0], wheels_pos_v2[2]]
+        right = [wheels_pos_v1[1], wheels_pos_v2[3]]
+        return (self.is_edge_valid(left[0], left[1], forbidden_areas) and
+                self.is_edge_valid(right[0], right[1], forbidden_areas))
+
 
     def find_shortest_path(self, chosen_point = Point(-1, -1)):
         HEIGHT_DELTA = 8 #cm
@@ -134,30 +189,25 @@ class Table:
 
         initial = Point(self.robot.get_pos()[0], self.robot.get_pos()[1])
         cue = self.cue_ball.get_pos()
-
-        if chosen_point.x == -1:
-            end = self.cue_ball.get_pos()   
-        else:
-            delta = get_normalized_direction(chosen_point, cue)    
-            end = Point(cue.x + CUE_OFFSET*delta[0], cue.y + CUE_OFFSET*delta[1])
+        end = (cue.x, cue.y)
         
-        forbidden_areas = find_forbidden_areas(self, ROBOT_RADIUS, True)
+        forbidden_areas = find_forbidden_areas(self, WHEEL_RADIUS, True)
         G = Graph()
         initial_node = G.add_node(initial)
-        end_node = G.add_node(end)
+        end_node = G.add_node(cue)
         curr_edge = Edge(initial_node, end_node, two_point_dist(initial_node.point, end_node.point))
         
         if self.is_edge_valid(curr_edge.v1.point, curr_edge.v2.point, forbidden_areas):
             G.add_edge(curr_edge)
         
-        for x in range(ROBOT_RADIUS, TABLE_WIDTH - ROBOT_RADIUS, WIDTH_DELTA):
-            for y in range(ROBOT_RADIUS, TABLE_HEIGHT - ROBOT_RADIUS, HEIGHT_DELTA):
+        for x in range(int(ROBOT_RADIUS), int(TABLE_WIDTH) - int(ROBOT_RADIUS), WIDTH_DELTA):
+            for y in range(int(ROBOT_RADIUS), int(TABLE_LENGTH) - int(ROBOT_RADIUS), HEIGHT_DELTA):
                 curr_point = Point(x, y)
                 curr_node = G.add_node(curr_point)
                 
                 for node in G.nodes:
                     curr_edge = Edge(curr_node, node, two_point_dist(curr_node.point, node.point))
-                    if self.is_edge_valid(curr_edge.v1.point, curr_edge.v2.point, forbidden_areas):
+                    if self.can_robot_pass(curr_edge.v1.point, curr_edge.v2.point, forbidden_areas):
                         G.add_edge(curr_edge)
         predecessors = G.dijkstra()
         
@@ -176,7 +226,6 @@ class Table:
         
             return G.edges, G.nodes, coor_path
         return G.edges, G.nodes, path
-
 
 
 def retrace(lst):
@@ -199,19 +248,18 @@ def get_normalized_direction(p1: Point, p2: Point):
 def two_point_dist(p1, p2):
     return math.sqrt((p1.x - p2.x)**2 + (p1.y - p2.y)**2)
 
-
 def initialise_table(balls_pos: List[tuple[float, float]]) -> Table:
     corners = [Point(0, 0),
-               Point(0, TABLE_HEIGHT),
-               Point(TABLE_WIDTH, TABLE_HEIGHT),
+               Point(0, TABLE_LENGTH),
+               Point(TABLE_WIDTH, TABLE_LENGTH),
                Point(TABLE_WIDTH, 0)]
 
     pockets = [Pocket(Point(0, 0)),
                Pocket(Point(TABLE_WIDTH / 2, 0)),
                Pocket(Point(TABLE_WIDTH, 0)),
-               Pocket(Point(0, TABLE_HEIGHT)),
-               Pocket(Point(TABLE_WIDTH / 2, TABLE_HEIGHT)),
-               Pocket(Point(TABLE_WIDTH, TABLE_HEIGHT))]
+               Pocket(Point(0, TABLE_LENGTH)),
+               Pocket(Point(TABLE_WIDTH / 2, TABLE_LENGTH)),
+               Pocket(Point(TABLE_WIDTH, TABLE_LENGTH))]
 
     cue_ball = Ball(Point(balls_pos[0][0], balls_pos[0][1]))
     my_balls = []
@@ -372,7 +420,6 @@ def is_free_way(point1 : Point, point2 : Point, forbidden_areas : List[Union[Cir
                     return False
     return True
 
-
 def is_way_free_of_lines(point1 : Point, point2 : Point, forbidden_areas : List[Union[Circle, Line]]) -> bool:
     for area in forbidden_areas:
         if isinstance(area, Line):
@@ -382,9 +429,6 @@ def is_way_free_of_lines(point1 : Point, point2 : Point, forbidden_areas : List[
                 if is_between_two_points(intersections[0], point1, point2):
                     return False
     return True
-
-
-
 
 def is_hitable(cue_ball_pos, ball_pos, forbidden_areas_list):
     dir = get_normalized_direction(ball_pos, cue_ball_pos)

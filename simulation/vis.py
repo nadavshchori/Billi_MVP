@@ -1,6 +1,7 @@
 import sys
 import pygame
 import simulation.find_path
+import random
 #import path_planner
 
 def pixel_to_cm(pixel_value):
@@ -13,7 +14,7 @@ def cm_to_pixel(cm_value):
 
 TITLE = "Ball Selector"
 SCREEN_WIDTH =  cm_to_pixel(simulation.find_path.TABLE_WIDTH)
-SCREEN_HEIGHT = cm_to_pixel(simulation.find_path.TABLE_HEIGHT)
+SCREEN_HEIGHT = cm_to_pixel(simulation.find_path.TABLE_LENGTH)
 BALL_DIAMETER = cm_to_pixel(simulation.find_path.BALL_DIAMETER)
 BALL_RADIUS = BALL_DIAMETER / 2
 
@@ -28,23 +29,22 @@ BALL_COUNT = 16
 # Input
 # ============================================================================
 
-
 def main(input_positions, chosen, path):
 
     pygame.init()
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
     pygame.display.set_caption(TITLE)
 
-    table_image = pygame.image.load("simulation\\assets\\images\\table.png").convert_alpha()
+    table_image = pygame.image.load("assets\\images\\table.png").convert_alpha()
     table_image = pygame.transform.scale(table_image, (SCREEN_WIDTH, SCREEN_HEIGHT))
 
     ball_images = []
     for i in range(1, BALL_COUNT + 1):
-        ball_image = pygame.image.load(f"simulation\\assets\\images\\ball_{i}.png").convert_alpha()
+        ball_image = pygame.image.load(f"assets\\images\\ball_{i}.png").convert_alpha()
         ball_image = pygame.transform.scale(ball_image, (BALL_DIAMETER, BALL_DIAMETER))
         ball_images.append(ball_image)
 
-    robot_image = pygame.image.load("simulation\\assets\\images\\robot.png").convert_alpha()
+    robot_image = pygame.image.load("assets\\images\\robot.png").convert_alpha()
     robot_image = pygame.transform.scale(robot_image, (ROBOT_WIDTH, ROBOT_LENGTH))
 
     game_on = True
@@ -122,12 +122,13 @@ def main(input_positions, chosen, path):
     pygame.quit()
     sys.exit()
 
-
-
-
 if __name__ == '__main__':
-        input_positions, chosen, path = simulation.find_path.main()
-        main(input_positions, chosen, path)
+    input_positions = [
+        (random.randint(int(simulation.find_path.BALL_RADIUS), int(simulation.find_path.TABLE_WIDTH - simulation.find_path.BALL_RADIUS)),
+         random.randint(int(simulation.find_path.BALL_RADIUS), int(simulation.find_path.TABLE_LENGTH - simulation.find_path.BALL_RADIUS)))
+        for _ in range(16)]
+    input_positions, chosen, path = simulation.find_path.main(input_positions)
+    main(input_positions, chosen, path)
 
 
 

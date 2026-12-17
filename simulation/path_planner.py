@@ -33,7 +33,6 @@ class Graph:
     
     def add_edge(self, edge: Edge):
         self.edges.append(edge)
-
         self.matric[edge.v1.id][edge.v2.id] = edge.w
         self.matric[edge.v2.id][edge.v1.id] = edge.w
 
