@@ -56,6 +56,9 @@ class Point:
     def distance_to(self, point):
         return math.sqrt(self.r**2 + point.r**2)
 
+    def __str__(self):
+        return f'({self.x}, {self.y})'
+
 class Line:
     def __init__(self, p1 : Point, p2 : Point):
         self.p1 = p1
@@ -96,26 +99,6 @@ def calc_x(r: float, theta: float) -> float:
 
 def calc_y(r: float, theta: float) -> float:
     return r * math.sin(theta)
-
-def find_two_wheels(theta: float, a:float, b:float):
-    phi = math.atan2(b, a)
-    r = math.sqrt(b**2 + a**2)
-    return [Point(calc_x(r, theta + phi), calc_y(r, theta + phi)), Point(calc_x(r, theta -phi), calc_y(r, theta - phi))]
-
-def get_wheels_position(pos: Point, theta: float, orientation: int):
-        wheels = []
-        d = pos.distance_to(Point(0,0))
-        if orientation == 0:
-            a1 = d - LENGTH_DISTANCE_BETWEEN_WHEELS / 2
-            a2 = d + LENGTH_DISTANCE_BETWEEN_WHEELS / 2
-            b = WIDTH_DISTANCE_BETWEEN_WHEELS / 2
-        else:
-            a1 = d - WIDTH_DISTANCE_BETWEEN_WHEELS / 2
-            a2 = d + WIDTH_DISTANCE_BETWEEN_WHEELS / 2
-            b = LENGTH_DISTANCE_BETWEEN_WHEELS / 2
-        wheels += find_two_wheels(theta, a1, b)
-        wheels += find_two_wheels(theta, a2, b)
-        return wheels
 
 class Robot:
     def __init__(self):
@@ -172,14 +155,45 @@ class Table:
                     
         return True
 
+    # def can_robot_pass(self, v1: Point, v2: Point, forbidden_areas : List[Union[Circle, Line]]) -> bool:
+    #     theta = math.atan2(v2.y - v1.y, v1.x - v1.x)
+    #     wheels_pos_v1 = get_wheels_position(v1, theta)
+    #     wheels_pos_v2 = get_wheels_position(v2, theta)
+    #     left = [wheels_pos_v1[0], wheels_pos_v2[2]]
+    #     right = [wheels_pos_v1[1], wheels_pos_v2[3]]
+    #     return (self.is_edge_valid(left[0], left[1], forbidden_areas) and
+    #             self.is_edge_valid(right[0], right[1], forbidden_areas))
+
+    def get_wheels_position(self, pos: Point, theta: float):
+        half_l = LENGTH_DISTANCE_BETWEEN_WHEELS / 2
+        half_w = WIDTH_DISTANCE_BETWEEN_WHEELS / 2
+        local_offsets = [
+            (half_l, half_w),
+            (half_l, -half_w),
+            (-half_l, half_w),
+            (-half_l, -half_w),
+        ]
+
+        cos_t = math.cos(theta)
+        sin_t = math.sin(theta)
+        wheels = []
+        for lx, ly in local_offsets:
+            wx = pos.x + lx * cos_t - ly * sin_t
+            wy = pos.y + lx * sin_t + ly * cos_t
+            wheels.append(Point(wx, wy))
+        return wheels
+
     def can_robot_pass(self, v1: Point, v2: Point, forbidden_areas : List[Union[Circle, Line]]) -> bool:
-        theta = math.atan2(v2.y - v1.y, v1.x - v1.x)
-        wheels_pos_v1 = get_wheels_position(v1, theta, 0)
-        wheels_pos_v2 = get_wheels_position(v1, theta, 0)
-        left = [wheels_pos_v1[0], wheels_pos_v2[2]]
-        right = [wheels_pos_v1[1], wheels_pos_v2[3]]
-        return (self.is_edge_valid(left[0], left[1], forbidden_areas) and
-                self.is_edge_valid(right[0], right[1], forbidden_areas))
+        theta = math.atan2(v2.y - v1.y, v2.x - v1.x)
+        wheels_pos_v1 = self.get_wheels_position(v1, theta)
+        wheels_pos_v2 = self.get_wheels_position(v2, theta)
+        left = [wheels_pos_v1[0], wheels_pos_v2[2], wheels_pos_v2[0], wheels_pos_v2[2]]
+        right = [wheels_pos_v1[1], wheels_pos_v2[3], wheels_pos_v1[3], wheels_pos_v2[1]]
+        print()
+        return (self.is_edge_valid(left[0], left[1], forbidden_areas)
+                and self.is_edge_valid(left[2], left[3], forbidden_areas)
+                and self.is_edge_valid(right[0], right[1], forbidden_areas)
+                and self.is_edge_valid(right[2], right[3], forbidden_areas))
 
 
     def find_shortest_path(self, chosen_point = Point(-1, -1)):
@@ -191,13 +205,13 @@ class Table:
         cue = self.cue_ball.get_pos()
         end = (cue.x, cue.y)
         
-        forbidden_areas = find_forbidden_areas(self, WHEEL_RADIUS, True)
+        forbidden_areas = find_forbidden_areas(self, WHEEL_RADIUS, False)
         G = Graph()
         initial_node = G.add_node(initial)
         end_node = G.add_node(cue)
         curr_edge = Edge(initial_node, end_node, two_point_dist(initial_node.point, end_node.point))
         
-        if self.is_edge_valid(curr_edge.v1.point, curr_edge.v2.point, forbidden_areas):
+        if self.can_robot_pass(curr_edge.v1.point, curr_edge.v2.point, forbidden_areas):
             G.add_edge(curr_edge)
         
         for x in range(int(ROBOT_RADIUS), int(TABLE_WIDTH) - int(ROBOT_RADIUS), WIDTH_DELTA):
@@ -464,6 +478,14 @@ def choose_ball_and_pocket_to_heat(table : Table) -> List[Union[Ball, Pocket]]:
 # ============================================================================
 # Main
 # ============================================================================
+def generate_random_positions():
+    return [
+        (
+            random.randint(int(BALL_RADIUS + ROBOT_LENGTH), int(TABLE_WIDTH - BALL_RADIUS)),
+            random.randint(int(BALL_RADIUS + ROBOT_WIDTH), int(TABLE_LENGTH - BALL_RADIUS)),
+        )
+        for _ in range(16)
+    ]
 
 def main(input_positions):
     table = initialise_table(input_positions)
@@ -487,5 +509,14 @@ def main(input_positions):
 # Run
 # ============================================================================
 if __name__ == "__main__":
-    main()
+    input_positions = generate_random_positions()
+    t = initialise_table(input_positions)
+    robot_center =  Point(5, 0)
+    wheels = t.get_wheels_position(robot_center, 0.0)
+    circle = Circle(Point(50, 0), BALL_RADIUS)
+    for w in wheels:
+        print(w)
+    #print(t.can_robot_pass(Point(5, 5), Point(, ), [circle]))
+
+
     

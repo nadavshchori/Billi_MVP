@@ -90,8 +90,8 @@ def draw_approved_edges(screen, edges):
 def generate_random_positions():
     return [
         (
-            random.randint(int(fp.BALL_RADIUS), int(fp.TABLE_WIDTH - fp.BALL_RADIUS)),
-            random.randint(int(fp.BALL_RADIUS), int(fp.TABLE_LENGTH - fp.BALL_RADIUS)),
+            random.randint(int(fp.BALL_RADIUS + fp.ROBOT_LENGTH), int(fp.TABLE_WIDTH - fp.BALL_RADIUS)),
+            random.randint(int(fp.BALL_RADIUS + fp.ROBOT_WIDTH), int(fp.TABLE_LENGTH - fp.BALL_RADIUS)),
         )
         for _ in range(16)
     ]
