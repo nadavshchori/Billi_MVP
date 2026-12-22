@@ -94,12 +94,6 @@ def if_valid_robot_location(pos: Point):
     return (ROBOT_WIDTH  / 2 <= pos.x <= TABLE_WIDTH - ROBOT_WIDTH / 2  and
             ROBOT_LENGTH  / 2 <= pos.y <= TABLE_LENGTH - ROBOT_LENGTH / 2)
 
-def calc_x(r: float, theta: float) -> float:
-    return r * math.cos(theta)
-
-def calc_y(r: float, theta: float) -> float:
-    return r * math.sin(theta)
-
 class Robot:
     def __init__(self):
         self.pos = (ROBOT_WIDTH / 2, ROBOT_LENGTH / 2) # center of the robot
@@ -115,16 +109,16 @@ class Robot:
 
 class Table:
     def __init__(self, corners : List[Point], pockets : List[Pocket],
-                 cue_ball : Ball, my_balls : List[Ball],
-                 enemy_balls : List[Ball], black_ball : Ball,
+                 cue_ball : Ball, full_balls : List[Ball],
+                 striped_balls : List[Ball], black_ball : Ball,
                  off_table_balls : int, robot : Robot):
         self.corners = corners
         self.pockets = pockets
         self.cue_ball = cue_ball
-        self.my_balls = my_balls
-        self.enemy_balls = enemy_balls
+        self.full_balls = full_balls
+        self.striped_balls = striped_balls
         self.black_ball = black_ball
-        self.on_table_balls = self.my_balls + self.enemy_balls + [self.black_ball]
+        self.on_table_balls = self.full_balls + self.striped_balls + [self.black_ball]
         self.off_table_balls = off_table_balls
         self.robot = robot
 
@@ -154,15 +148,6 @@ class Table:
                         return False
                     
         return True
-
-    # def can_robot_pass(self, v1: Point, v2: Point, forbidden_areas : List[Union[Circle, Line]]) -> bool:
-    #     theta = math.atan2(v2.y - v1.y, v1.x - v1.x)
-    #     wheels_pos_v1 = get_wheels_position(v1, theta)
-    #     wheels_pos_v2 = get_wheels_position(v2, theta)
-    #     left = [wheels_pos_v1[0], wheels_pos_v2[2]]
-    #     right = [wheels_pos_v1[1], wheels_pos_v2[3]]
-    #     return (self.is_edge_valid(left[0], left[1], forbidden_areas) and
-    #             self.is_edge_valid(right[0], right[1], forbidden_areas))
 
     def get_wheels_position(self, pos: Point, theta: float):
         half_l = LENGTH_DISTANCE_BETWEEN_WHEELS / 2
@@ -194,7 +179,6 @@ class Table:
                 and self.is_edge_valid(left[2], left[3], forbidden_areas)
                 and self.is_edge_valid(right[0], right[1], forbidden_areas)
                 and self.is_edge_valid(right[2], right[3], forbidden_areas))
-
 
     def find_shortest_path(self, chosen_point = Point(-1, -1)):
         HEIGHT_DELTA = 8 #cm
@@ -240,7 +224,6 @@ class Table:
         
             return G.edges, G.nodes, coor_path
         return G.edges, G.nodes, path
-
 
 def retrace(lst):
     try:
@@ -303,7 +286,7 @@ def initialise_table(balls_pos: List[tuple[float, float]]) -> Table:
 
 def find_forbidden_areas(table : Table, safety_distance: float, cue_ball : bool = False) -> List[Union[Circle, Line]]:
     forbidden_areas = []
-    for ball in table.my_balls + table.enemy_balls + [table.black_ball]:
+    for ball in table.full_balls + table.striped_balls + [table.black_ball]:
         forbidden_areas.append(Circle(ball.pos, BALL_RADIUS + safety_distance))
 
     if cue_ball:
@@ -449,7 +432,7 @@ def is_hitable(cue_ball_pos, ball_pos, forbidden_areas_list):
     hitting_point = Point(cue_ball_pos.x + ROBOT_RADIUS * dir[0], cue_ball_pos.y + ROBOT_RADIUS * dir[1])
     return is_free_way(cue_ball_pos, hitting_point, forbidden_areas_list) and is_way_free_of_lines(cue_ball_pos, hitting_point, forbidden_areas_list)
 
-def choose_ball_and_pocket_to_heat(table : Table) -> List[Union[Ball, Pocket]]:
+def choose_ball_and_pocket_to_heat(table : Table, full_or_stripped = 0) -> List[Union[Ball, Pocket]]:
     chosen_ball = ''
     chosen_pocket  = ''
     best_difficulty = math.inf
@@ -457,7 +440,13 @@ def choose_ball_and_pocket_to_heat(table : Table) -> List[Union[Ball, Pocket]]:
 
     forbidden_areas_list = find_forbidden_areas(table, SAFETY_DISTANCE_BALL)
 
-    for ball in table.my_balls:
+    my_balls = []
+    if full_or_stripped == 0:
+        my_balls = table.full_balls
+    else:
+        my_balls = table.striped_balls
+        
+    for ball in my_balls:
         ball_pos = ball.pos
         if is_free_way(cue_ball_pos, ball_pos, forbidden_areas_list) and is_hitable(cue_ball_pos, ball_pos, forbidden_areas_list):
             d1 = calc_distance(cue_ball_pos, ball_pos)
