@@ -433,6 +433,8 @@ def is_hitable(cue_ball_pos, ball_pos, forbidden_areas_list):
     return is_free_way(cue_ball_pos, hitting_point, forbidden_areas_list) and is_way_free_of_lines(cue_ball_pos, hitting_point, forbidden_areas_list)
 
 def choose_ball_and_pocket_to_heat(table : Table, full_or_stripped = 0) -> List[Union[Ball, Pocket]]:
+    closest_ball_to_white = ''
+    shortest_distance = math.inf
     chosen_ball = ''
     chosen_pocket  = ''
     best_difficulty = math.inf
@@ -443,13 +445,19 @@ def choose_ball_and_pocket_to_heat(table : Table, full_or_stripped = 0) -> List[
     my_balls = []
     if full_or_stripped == 0:
         my_balls = table.full_balls
-    else:
+    elif full_or_stripped == 1:
         my_balls = table.striped_balls
+    else:
+        my_balls = [table.black_ball]
         
     for ball in my_balls:
         ball_pos = ball.pos
+        d1 = calc_distance(cue_ball_pos, ball_pos)
+        if not closest_ball_to_white:
+            closest_ball_to_white = ball
+        elif shortest_distance > d1:
+            closest_ball_to_white = ball
         if is_free_way(cue_ball_pos, ball_pos, forbidden_areas_list) and is_hitable(cue_ball_pos, ball_pos, forbidden_areas_list):
-            d1 = calc_distance(cue_ball_pos, ball_pos)
             for pocket in table.pockets:
                 if is_free_way(ball_pos, pocket.pos, forbidden_areas_list):
                     d2 = calc_distance(ball_pos, pocket.pos)
@@ -460,8 +468,19 @@ def choose_ball_and_pocket_to_heat(table : Table, full_or_stripped = 0) -> List[
                         chosen_ball = ball
                         chosen_pocket = pocket
 
+
     if chosen_ball == '':
-        return []
+        closest_pocket = ''
+        closest_d = math.inf
+        for pocket in table.pockets:
+                d2 = calc_distance(closest_ball_to_white.pos, pocket.pos)
+                if d2 < closest_d:
+                    closest_d = d2
+                    closest_pocket = pocket
+        if closest_pocket == '':
+            closest_pocket = table.pockets[0]
+        return [closest_ball_to_white, closest_pocket]
+
     return [chosen_ball, chosen_pocket]
 
 # ============================================================================
@@ -476,11 +495,11 @@ def generate_random_positions():
         for _ in range(16)
     ]
 
-def main(input_positions):
+def main(input_positions, ball_to_hit = 0):
     table = initialise_table(input_positions)
     
     t1 = time.time()
-    chosen = choose_ball_and_pocket_to_heat(table)
+    chosen = choose_ball_and_pocket_to_heat(table, ball_to_hit)
     t2 = time.time()
     if chosen:
         path = table.find_shortest_path(chosen[0].get_pos())

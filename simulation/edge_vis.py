@@ -96,7 +96,7 @@ def generate_random_positions():
         for _ in range(16)
     ]
 
-def main(input_positions, chosen, path):
+def main(input_positions, input_ball_to_hit, chosen, path):
     pygame.init()
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
     pygame.display.set_caption(TITLE)
@@ -144,7 +144,7 @@ def main(input_positions, chosen, path):
                     show_edges = not show_edges
                 elif event.key == pygame.K_n:
                     input_positions = generate_random_positions()
-                    input_positions, chosen, path = fp.main(input_positions)
+                    input_positions, chosen, path = fp.main(input_positions, input_ball_to_hit)
                     edges = path[0]
                     final_path = path[2]
                     seg_index = 0
@@ -274,6 +274,7 @@ def main(input_positions, chosen, path):
     sys.exit()
 
 if __name__ == '__main__':
+    input_ball_to_hit = int(input(f"Enter what king=d of ball you want to heat: 0 - full, 1 - striped, 2 - black: "))
     input_positions = generate_random_positions()
-    input_positions, chosen, path = fp.main(input_positions)
-    main(input_positions, chosen, path)
+    input_positions, chosen, path = fp.main(input_positions, input_ball_to_hit)
+    main(input_positions, input_ball_to_hit, chosen, path)
