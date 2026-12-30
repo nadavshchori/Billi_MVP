@@ -3,10 +3,10 @@ import simulation.find_path
 import simulation.edge_vis
 
 def main():
-    input_ball_to_hit = int(input(f"Enter what king=d of ball you want to heat: 0 - full, 1 - striped, 2 - black: "))
+    input_ball_to_hit = int(input(f"Enter what kind of ball you want to heat: 0 - full, 1 - striped, 2 - black: "))
     lst_stripped_balls, lst_full_balls, white_ball, black_ball = np_image_processing.main()
     balls = (lst_stripped_balls, lst_full_balls, white_ball, black_ball)
-    positions, chosen, path = simulation.find_path .main(balls, input_ball_to_hit)
+    positions, chosen, path = simulation.find_path.main(balls, input_ball_to_hit)
     simulation.edge_vis.main(positions, input_ball_to_hit, chosen, path)
 
 if __name__ == '__main__':

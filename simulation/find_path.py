@@ -177,7 +177,6 @@ class Table:
         wheels_pos_v2 = self.get_wheels_position(v2, theta)
         left = [wheels_pos_v1[0], wheels_pos_v2[2], wheels_pos_v2[0], wheels_pos_v2[2]]
         right = [wheels_pos_v1[1], wheels_pos_v2[3], wheels_pos_v1[3], wheels_pos_v2[1]]
-        print()
         return (self.is_edge_valid(left[0], left[1], forbidden_areas)
                 and self.is_edge_valid(left[2], left[3], forbidden_areas)
                 and self.is_edge_valid(right[0], right[1], forbidden_areas)
