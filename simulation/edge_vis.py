@@ -97,18 +97,19 @@ def generate_random_positions():
     ]
 
 def main(input_positions, input_ball_to_hit, chosen, path):
+    lst_stripped_balls, lst_full_balls, white_ball, black_ball = input_positions
     pygame.init()
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
     pygame.display.set_caption(TITLE)
     clock = pygame.time.Clock()
     font = pygame.font.SysFont("Arial", 16)
 
-    table_image = pygame.image.load("assets\\images\\table.png").convert_alpha()
+    table_image = pygame.image.load("simulation\\assets\\images\\table.png").convert_alpha()
     table_image = pygame.transform.scale(table_image, (SCREEN_WIDTH, SCREEN_HEIGHT))
 
     ball_images = []
     for i in range(1, BALL_COUNT + 1):
-        ball_image = pygame.image.load(f"assets\\images\\ball_{i}.png").convert_alpha()
+        ball_image = pygame.image.load(f"simulation\\assets\\images\\ball_{i}.png").convert_alpha()
         ball_image = pygame.transform.scale(ball_image, (BALL_DIAMETER, BALL_DIAMETER))
         ball_images.append(ball_image)
 
@@ -154,25 +155,24 @@ def main(input_positions, input_ball_to_hit, chosen, path):
         screen.blit(table_image, (0, 0))
 
         if show_safety:
-            draw_safety_circles(screen, input_positions)
+            draw_safety_circles(screen,lst_stripped_balls+lst_full_balls+[black_ball])
 
         # ציור כל הקשתות המאושרות בגרף לפני בחירת המסלול
         if show_edges:
             draw_approved_edges(screen, edges)
 
         # ציור הכדורים
-        for ball in input_positions[1:8]:
+        for ball in lst_full_balls:
             if ball != (0, 0):
                 screen.blit(ball_images[0], (cm_to_pixel(ball[0]) - BALL_RADIUS, cm_to_pixel(ball[1]) - BALL_RADIUS))
 
-        for ball in input_positions[9:16]:
+        for ball in lst_stripped_balls:
             if ball != (0, 0):
                 screen.blit(ball_images[9], (cm_to_pixel(ball[0]) - BALL_RADIUS, cm_to_pixel(ball[1]) - BALL_RADIUS))
 
-        if input_positions[8] != (0, 0):
-            screen.blit(ball_images[7], (cm_to_pixel(input_positions[8][0]) - BALL_RADIUS, cm_to_pixel(input_positions[8][1]) - BALL_RADIUS))
+        screen.blit(ball_images[7], (cm_to_pixel(black_ball[0]) - BALL_RADIUS, cm_to_pixel(black_ball[1]) - BALL_RADIUS))
 
-        screen.blit(ball_images[15], (cm_to_pixel(input_positions[0][0]) - BALL_RADIUS, cm_to_pixel(input_positions[0][1]) - BALL_RADIUS))
+        screen.blit(ball_images[15], (cm_to_pixel(white_ball[0]) - BALL_RADIUS, cm_to_pixel(white_ball[1]) - BALL_RADIUS))
 
         # ציור הכדור הנבחר והחור הנבחר
         if chosen:
@@ -182,7 +182,7 @@ def main(input_positions, input_ball_to_hit, chosen, path):
             pygame.draw.circle(screen, (255, 215, 0), (int(cm_to_pixel(chosen_pocket[0])), int(cm_to_pixel(chosen_pocket[1]))), int(BALL_RADIUS + 6), 3)
 
             pygame.draw.line(screen, (255, 0, 0),
-                             (cm_to_pixel(input_positions[0][0]), cm_to_pixel(input_positions[0][1])),
+                             (cm_to_pixel(white_ball[0]), cm_to_pixel(white_ball[1])),
                              (cm_to_pixel(chosen_ball[0]), cm_to_pixel(chosen_ball[1])), 2)
             pygame.draw.line(screen, (255, 0, 0),
                              (cm_to_pixel(chosen_ball[0]), cm_to_pixel(chosen_ball[1])),

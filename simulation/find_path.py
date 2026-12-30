@@ -10,6 +10,9 @@ import time
 # CONFIGURATION CONSTANTS
 # ============================================================================
 
+MAX_FULL_BALLS_NUMBER = 7
+MAX_STRIPED_BALLS_NUMBER = 7
+
 TABLE_WIDTH = 255  # (cm)
 TABLE_LENGTH = 129  # (cm)
 
@@ -245,7 +248,10 @@ def get_normalized_direction(p1: Point, p2: Point):
 def two_point_dist(p1, p2):
     return math.sqrt((p1.x - p2.x)**2 + (p1.y - p2.y)**2)
 
-def initialise_table(balls_pos: List[tuple[float, float]]) -> Table:
+def make_ball_from_pos(pos):
+    return Ball(Point(pos[0], pos[1]))
+
+def initialise_table(lst_stripped_balls, lst_full_balls, white_ball, black_ball) -> Table:
     corners = [Point(0, 0),
                Point(0, TABLE_LENGTH),
                Point(TABLE_WIDTH, TABLE_LENGTH),
@@ -258,27 +264,10 @@ def initialise_table(balls_pos: List[tuple[float, float]]) -> Table:
                Pocket(Point(TABLE_WIDTH / 2, TABLE_LENGTH)),
                Pocket(Point(TABLE_WIDTH, TABLE_LENGTH))]
 
-    cue_ball = Ball(Point(balls_pos[0][0], balls_pos[0][1]))
-    my_balls = []
-    off_the_table = 0
+    off_the_table =  14 - len(lst_full_balls) - len(lst_stripped_balls)
 
-    for i in range(1, 8):
-        if balls_pos[i] == (0, 0):
-            off_the_table += 1
-        else:
-            my_balls.append(Ball(Point(balls_pos[i][0], balls_pos[i][1])))
-
-    black_ball = Ball(Point(balls_pos[8][0], balls_pos[8][1]))
-    
-    enemy_balls = []
-    for i in range(9, 16):
-        if balls_pos[i] == (0, 0):
-            off_the_table += 1
-        else:
-            enemy_balls.append(Ball(Point(balls_pos[i][0], balls_pos[i][1])))
-
-
-    return Table(corners, pockets, cue_ball, my_balls, enemy_balls, black_ball, off_the_table, Robot())
+    return Table(corners, pockets, make_ball_from_pos(white_ball), [make_ball_from_pos(ball) for ball in lst_full_balls],
+                 [make_ball_from_pos(ball) for ball in lst_stripped_balls], make_ball_from_pos(black_ball), off_the_table, Robot())
 
 # ============================================================================
 # Choose ball algorithm
@@ -495,8 +484,21 @@ def generate_random_positions():
         for _ in range(16)
     ]
 
+def format_input_positions(positions, ball_to_hit):
+    lst_stripped_balls, lst_full_balls, white_ball, black_ball = positions
+    unknown_balls = lst_stripped_balls[MAX_STRIPED_BALLS_NUMBER - 1:]
+    lst_stripped_balls = lst_stripped_balls[:MAX_STRIPED_BALLS_NUMBER]
+    unknown_balls += lst_full_balls[MAX_FULL_BALLS_NUMBER - 1:]
+    lst_full_balls = lst_full_balls[:MAX_FULL_BALLS_NUMBER]
+    if ball_to_hit == 0:
+        lst_stripped_balls += unknown_balls
+    else:
+        lst_full_balls += unknown_balls
+    return lst_stripped_balls, lst_full_balls, white_ball, black_ball
+
 def main(input_positions, ball_to_hit = 0):
-    table = initialise_table(input_positions)
+    lst_stripped_balls, lst_full_balls, white_ball, black_ball = format_input_positions(input_positions, ball_to_hit)
+    table = initialise_table(lst_stripped_balls, lst_full_balls, white_ball, black_ball)
     
     t1 = time.time()
     chosen = choose_ball_and_pocket_to_heat(table, ball_to_hit)
@@ -505,14 +507,16 @@ def main(input_positions, ball_to_hit = 0):
         path = table.find_shortest_path(chosen[0].get_pos())
         t3 = time.time()
         print(f"choose time: {t2-t1} \n path time: {t3-t2}")
-        return [input_positions, [(chosen[0].pos.x,chosen[0].pos.y) , (chosen[1].pos.x, chosen[1].pos.y)], path]
+        return [[lst_stripped_balls, lst_full_balls, white_ball, black_ball], [(chosen[0].pos.x,chosen[0].pos.y) , (chosen[1].pos.x, chosen[1].pos.y)], path]
         
     else:
 
         path = table.find_shortest_path()
         t3 = time.time()
         print(f"choose time: {t2-t1} \n path time: {t3-t2}")
-        return [input_positions, [] , path]
+        return [[lst_stripped_balls, lst_full_balls, white_ball, black_ball], [] , path]
+
+
 # ============================================================================
 # Run
 # ============================================================================

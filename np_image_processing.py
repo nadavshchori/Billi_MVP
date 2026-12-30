@@ -4,8 +4,8 @@ from ultralytics import YOLO
 import copy
 from scipy import signal
 import time
-
-
+import matplotlib.pyplot as plt
+import math
 
 TABLE_WIDTH = 255  # (cm)
 TABLE_HEIGHT = 129  # (cm)
@@ -13,12 +13,29 @@ SCREEN_WIDTH = TABLE_WIDTH * 4
 SCREEN_HEIGHT = TABLE_HEIGHT * 4
 
 
-#->
+# ->
 def remove_no_green_pixels(img):
-    mask = (img[:, :, 1] > 150) & (img[:, :, 0] > 60) & (img[:, :, 2] > 80) & (img[:, :, 2] < 150)
+    x_p = int(960 / 2 + 60)
+    x_m = int(960 / 2 - 60)
+    y_p = int(1280 / 2 + 60)
+    y_m = int(1280 / 2 - 60)
+
+    green_test = copy.deepcopy(img)[x_m: x_p, y_m: y_p]
+
+    b = green_test[:, :, 0]
+    g = green_test[:, :, 1]
+    r = green_test[:, :, 2]
+
+    b_mean = np.mean(b)
+    g_mean = np.mean(g)
+    r_mean = np.mean(r)
+
+    mask = ((int(b_mean - 20) < img[:, :, 0]) & (img[:, :, 0] < int(b_mean + 20)) &
+            (int(g_mean - 20) < img[:, :, 1]) & (img[:, :, 1] < int(g_mean + 20)) &
+            (int(r_mean - 20) < img[:, :, 2]) & (img[:, :, 2] < int(r_mean + 20)))
+
     out = np.zeros(img.shape[0:3], dtype=int)
     out[mask] = 255
-    
     return out
 
 def preProcessing(imgGray):
@@ -34,8 +51,8 @@ def preProcessing(imgGray):
     # imgBlur2 = cv2.GaussianBlur(imgGray,(5,5),1)  # another way of denoising
 
     # 3 - Removing unnecessary details such as writing
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    morph = cv2.morphologyEx(imgBlur, cv2.MORPH_CLOSE, kernel, iterations=5)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (50, 50))
+    morph = cv2.morphologyEx(imgBlur, cv2.MORPH_CLOSE, kernel, iterations=3)
 
     # 4 - Edge detection using canny
     imgCanny = cv2.Canny(morph, 75, 200)
@@ -79,54 +96,7 @@ def cornerDetector(img):
                 maxArea = area
     return corners
 
-def sortCorners(corners):
-    """ A function used to reorder the corners point to
-        match the exact order required for the wrapper function.
-
-        Parameters: corners (array): corners of the paper
-        Returns: sortedCorners(array): returns sortedd array of corners pixel points
-    """
-    # Just reshaping before manuplations
-    corners = corners.reshape((4, 2))
-    # create empty new corners
-    sortedCorners = np.zeros((4, 1, 2), np.int32)
-    # sum each corner width + height => smallest is at the top left[0,0]
-    # biggest will be bottom right [width, height]
-    # we want to make the corner like this order [[0, 0], [width, 0], [0, height], [width, height]]
-    add = corners.sum(1)
-    # smallest
-    sortedCorners[0] = corners[np.argmin(add)]
-    # biggest
-    sortedCorners[3] = corners[np.argmax(add)]
-    # The difference between width - height for the remaining points:
-    #  if the result (height - width) is negative(minimum) => will be at [width, 0]
-    #  if the result (height - width) is positive(maximum) => will be at [0, height]
-    diff = np.diff(corners, axis=1)
-    sortedCorners[1] = corners[np.argmin(diff)]
-    sortedCorners[2] = corners[np.argmax(diff)]
-
-    return sortedCorners
-
-def warper(img, corners, width, height):
-    """ A function used to transform the document into fully flat in x and y directions.
-
-        Parameter: img (matrix): matrix image
-        Parameter: corners (array): corners of the paper
-
-        Returns: corners(array): fully flat in x and y image
-    """
-    # Calling sort corner to satisfy wrapper function
-    corners = sortCorners(corners)
-    # set the points
-    points1 = np.float32(corners)
-    points2 = np.float32([[0, 0], [width, 0], [0, height], [width, height]])
-    # Wrapper transform computer transform matrix
-    matrix = cv2.getPerspectiveTransform(points1, points2)
-    # result
-    result = cv2.warpPerspective(img, matrix, (width, height))
-    return result
-
-#->
+# ->
 def binary_kernel(img):
     '''
     gets a gray scaled image
@@ -141,10 +111,10 @@ def binary_kernel(img):
     kernel = np.ones((K_SIZE, K_SIZE, K_SIZE))
 
     sum_mat = signal.convolve(img, kernel, mode="same")
-    #sum_mat = signal.convolve2d(img, kernel, mode="same")
-    #sum_mat = (K_SIZE**2) * cv2.blur(img, K_SIZE) 
+    # sum_mat = signal.convolve2d(img, kernel, mode="same")
+    # sum_mat = (K_SIZE**2) * cv2.blur(img, K_SIZE)
 
-    mask = sum_mat[:, :] >=  PIXEL_AMOUNT_THRESHOLD * 255
+    mask = sum_mat[:, :] >= PIXEL_AMOUNT_THRESHOLD * 255
 
     img[mask] = 255
     return img
@@ -155,26 +125,48 @@ def format_corners(corners):
         output.append([int(corners[i, 0, 0]), int(corners[i, 0, 1])])
     return [output[1]] + [output[2]] + [output[0]] + [output[3]]
 
+def sort_corners(corners):
+    corners_sorted = [(0, 0) for i in range(0, 4)]
+
+    for corner in corners:
+        if corner[0] < 960 / 2 and corner[1] < 1280 / 2:
+            corners_sorted[0] = corner
+
+        if corner[0] > 960 / 2 and corner[1] < 1280 / 2:
+            corners_sorted[1] = corner
+
+        if corner[0] < 960 / 2 and corner[1] > 1280 / 2:
+            corners_sorted[2] = corner
+
+        if corner[0] > 960 / 2 and corner[1] > 1280 / 2:
+            corners_sorted[3] = corner
+
+    return corners_sorted
+
 def corners_detection(img):
     # Output images size
     width = 960
     height = 1280
     # Reading input images
     new_img = remove_no_green_pixels(img)
-    img = binary_kernel(new_img)
+
+    image = binary_kernel(new_img)
     # resizing image (for better quality)
-    img = cv2.resize(img, (width, height))
+    # img = cv2.resize(img, (width, height))
     # Process image before detecting
-    processedImg = preProcessing(img)
+    processedImg = preProcessing(image)
 
     # Get corners points
     corners = cornerDetector(processedImg)
-    return format_corners(corners)
+    corners = format_corners(corners)
+    for corner in corners:
+        cv2.circle(img, (corner[0], corner[1]), 2, (0, 255, 0), 20)
+
+    return sort_corners(corners)
 
 # ---------------------------------------------
 # Image Transformation
 # ---------------------------------------------
-
 def four_point_perspective_transformation(src_img, corners):
     pts1 = np.float32(corners)
     pts2 = np.float32([[0, 0], [SCREEN_WIDTH, 0], [0, SCREEN_HEIGHT], [SCREEN_WIDTH, SCREEN_HEIGHT]])
@@ -184,10 +176,39 @@ def four_point_perspective_transformation(src_img, corners):
     dst = cv2.warpPerspective(src_img, M, (SCREEN_WIDTH, SCREEN_HEIGHT))
     return dst
 
+def crop_image(image, corners):
+    image_arr = np.array(image)
+
+    # Crop image
+    image = image_arr[corners[0][1]:corners[2][1], corners[0][0]:corners[1][0]]
+
+    # Convert array to image
+    # image1 = Image.fromarray(image_arr)
+
+    return image
+
+def straighten_image(image, corners):
+    height, width = image.shape[:2]
+
+    # Define the rotation center
+    center = (width // 2, height // 2)
+
+    # Define the rotation angle
+    angle = math.degrees(math.atan((corners[0][0] - corners[2][0]) / (corners[2][1] - corners[0][1])))
+
+    # Define the scaling factor
+    scale = 1.0  # No scaling
+
+    # Get the rotation matrix
+    rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+
+    # Perform the rotation
+    rotated_image = cv2.warpAffine(image, rotation_matrix, (width, height))
+    return rotated_image
+
 # ---------------------------------------------
 # Ball Detection
 # ---------------------------------------------
-
 def yolo_find_balls(img, model):
     results = model(img, conf=0.4)
     result = results[0]
@@ -195,7 +216,7 @@ def yolo_find_balls(img, model):
     result.show()
     return result
 
-def separate_balls(result,img):
+def separate_balls(result, img):
     lst_images = []
     for box in result.boxes:
         corners = box.xyxy[0].int().tolist()
@@ -226,7 +247,7 @@ def shade_check(lst_ball_images_and_boxes):
             ball_box2 = img_and_box2[1]
             center2 = find_center_box(ball_box2)
             if center1 != center2 and abs(center1[0] - center2[0]) < 50 and abs(center1[1] - center2[1]) < 50:
-                #print("shade detected")
+                # print("shade detected")
                 if ball_box1.conf.item() < img_and_box2[2]:
                     img_and_box1 = None
                 else:
@@ -234,21 +255,22 @@ def shade_check(lst_ball_images_and_boxes):
 
     return lst_ball_images_and_boxes
 
-#->
-def convert_to_binary_img_white(img):
-    '''
-    gets an rgb image
-    return grayscaled image (binary values 0 or 255)
-    '''
-    mask = img[:, :, 0] + img[:, :, 1] + img[:, :, 2] > 550
+# ->
+def convert_to_binary_img_white(img, thresh):
+    rows, cols = img.shape[:2]
+    img_RGB = img.copy()
+    img = cv2.cvtColor(img_RGB, cv2.COLOR_BGR2GRAY)
+    for i in range(rows):
+        for j in range(cols):
+            sum_pixel = int(img_RGB[i, j][0]) + int(img_RGB[i, j][1]) + int(img_RGB[i, j][2])
+            if sum_pixel >= thresh:
+                img[i, j] = 255
+            else:
+                img[i, j] = 0
 
-    out = np.zeros(img.shape[0:2])
+    return img
 
-    out[mask] = 255
-
-    return out
-    
-#->
+# ->
 def convert_to_binary_img_black(img):
     '''
     gets an rgb image
@@ -262,55 +284,42 @@ def convert_to_binary_img_black(img):
 
     return out
 
-#->
-def striped_full_or_white(lst_ball_images_and_boxes, lst_stripped_balls, lst_full_balls, black_ball):
-    white_ball = (0, 0)
-    count_stripped = 0
-    count_full = 0
-    balls_white_value = []
-        
-    i = 0
-    for ball_img in lst_ball_images_and_boxes:
-        bi_img = convert_to_binary_img_white(ball_img[0])  # only black and white
-        balls_white_value.append((np.sum(bi_img), i))
-        i += 1
+# ->
 
-    balls_white_value.sort(key=lambda x: x[0])
+def detect_striped_or_full(img):
+    hsv_img = cv2.cvtColor(img, cv2.COLOR_BGR2HSV_FULL)
+    white_pixels_counter = 0
 
-    max_white = balls_white_value[-1][0]
-    third_max = balls_white_value[-3][0]
-    min_white = balls_white_value[0][0]
-    if third_max < (max_white + min_white) / 2:
-        third_max = max_white
-    mid = (third_max + min_white) / 2 
+    for i in range(hsv_img.shape[0]):
+        for j in range(hsv_img.shape[1]):
+            if hsv_img[i, j, 2] >= 230 and hsv_img[i, j, 1] <= 60:
+                white_pixels_counter += 1
 
-    for j in range(len(lst_ball_images_and_boxes)):
-        ball_box = lst_ball_images_and_boxes[j][1]
+    # print(white_pixels_counter)
+    # cv2.imshow('b', img)
+    # cv2.waitKey(0)
+    # cv2.destroyAllWindows()
+
+    return white_pixels_counter
+
+def striped_full_or_white(lst_ball_images_and_boxes, black_ball):
+    striped = {}
+    full = {}
+
+    for i in range(len(lst_ball_images_and_boxes)):
+        ball_box = lst_ball_images_and_boxes[i][1]
         center = find_center_box(ball_box)
-        im = lst_ball_images_and_boxes[j][0]
+        im = lst_ball_images_and_boxes[i][0]
+        white_value = detect_striped_or_full(im)
+        if center != black_ball:
+            if white_value > 20:
+                striped[white_value] = center
+            else:
+                full[white_value] = center
 
-        if balls_white_value[j][0] >= max_white:
-            white_ball = center
-            print("sum_white: ", balls_white_value[j][0], "type: white")
-
-        elif mid <= balls_white_value[j][0] < max_white:
-            lst_stripped_balls[count_stripped] = center
-            count_stripped += 1
-            print("sum_white: ", balls_white_value[j][0], "type: stripped", "center: ", center)
-
-        elif center != black_ball:
-            lst_full_balls[count_full] = center
-            count_full += 1
-            print("sum_white: ", balls_white_value[j][0], "type: full", "center: ", center)
-
-
-        # cv2.imshow('binary Image (Weighted)', bi_img)
-        # cv2.waitKey(0)
-        # cv2.destroyAllWindows()
-        cv2.imshow('binary Image (Weighted)', im)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
-    return lst_stripped_balls, lst_full_balls, white_ball
+    striped = [x[1] for x in sorted(striped.items(), key=lambda item: -item[0])]
+    full = [x[1] for x in sorted(full.items(), key=lambda item: item[0])]
+    return striped[1:], full, striped[0]
 
 # ->
 def detect_black(lst_ball_images):
@@ -332,45 +341,35 @@ def detect_black(lst_ball_images):
 
     return black_ball
 
-def create_lst_balls():
-    lst_ball_types = []
-    for i in range(1, 10):
-        lst_ball_types.append((0, 0))
-    return lst_ball_types
-
-def combine_lists(white_ball, black_ball, lst_stripped_balls, lst_full_balls):
-    lst_all_balls = []
-    lst_all_balls.append(white_ball)
-    for ball in lst_stripped_balls:
-        lst_all_balls.append(ball)
-    lst_all_balls.append(black_ball)
-    for ball in lst_full_balls:
-        lst_all_balls.append(ball)
-    return lst_all_balls
 
 def ball_detection(img, model):
-    lst_stripped_balls = create_lst_balls()
-    lst_full_balls = create_lst_balls()
-    white_ball = (0, 0)
     black_ball = (0, 0)
-
     result = yolo_find_balls(img, model)
-    lst_ball_images_and_boxes = separate_balls(result,img)
+    lst_ball_images_and_boxes = separate_balls(result, img)
     lst_ball_images_and_boxes = shade_check(lst_ball_images_and_boxes)
     black_ball = detect_black(lst_ball_images_and_boxes)
-    lst_stripped_balls, lst_full_balls, white_ball = striped_full_or_white(lst_ball_images_and_boxes, lst_stripped_balls,
-                                                                       lst_full_balls, black_ball)
-    lst_all_balls_pixels = combine_lists(white_ball, black_ball, lst_stripped_balls, lst_full_balls)
-    return lst_all_balls_pixels
+
+    lst_stripped_balls, lst_full_balls, white_ball = striped_full_or_white(lst_ball_images_and_boxes, black_ball)
+    print(lst_stripped_balls)
+    print(lst_full_balls)
+    print(white_ball)
+    print(black_ball)
+
+    return (ball_lst_from_pixel_to_cm(lst_stripped_balls), ball_lst_from_pixel_to_cm(lst_full_balls),
+            ball_from_pixel_to_cm(white_ball), ball_from_pixel_to_cm(black_ball))
+
+# TO DO : FIX TO ACTUAL PIXEL TO CM BY IMG DATA
+def ball_from_pixel_to_cm(ball):
+    return (ball[0] / 4, ball[1] / 4)
 
 def ball_lst_from_pixel_to_cm(lst_all_balls_pixels):
     new_lst = []
     for i in range(len(lst_all_balls_pixels)):
         new_lst.append((lst_all_balls_pixels[i][0] / 4, lst_all_balls_pixels[i][1] / 4))
     return new_lst
-    
-    
-def main():    
+
+
+def main():
     tot_time = time.time()
 
     yolo_time = time.time()
@@ -379,42 +378,32 @@ def main():
     end_yolo_time = time.time()
     print(f'yolo time: {end_yolo_time - yolo_time:.2f} seconds')
 
-    
     src_path = input("Enter the source image path: ")
     src_img = cv2.imread(src_path)
 
-    # cv2.imshow("src_img", src_img)
-    # cv2.waitKey(0)
-    # cv2.destroyAllWindows()
 
     corners_time = time.time()
-    corners = corners_detection(copy.deepcopy(src_img))
+    corners1 = corners_detection(copy.deepcopy(src_img))
+    image = straighten_image(copy.deepcopy(src_img), corners1)
+    image = cv2.rotate(image, cv2.ROTATE_90_CLOCKWISE)
+    corners = corners_detection(image)
     end_corners_time = time.time()
     print(f'find corners time: {end_corners_time - corners_time:.2f} seconds')
 
     trian_time = time.time()
-    stretched_img = four_point_perspective_transformation(src_img, corners)
-    end_trian_time = time.time()  
-    print(f'triangulation time: {end_trian_time- trian_time:.2f} seconds')
-
-
-    # cv2.imshow("stretched_img", stretched_img)
-    # cv2.waitKey(0)
-    # cv2.destroyAllWindows()
-
+    s_img = crop_image(image, corners)
+    end_trian_time = time.time()
+    print(f'triangulation time: {end_trian_time - trian_time:.2f} seconds')
 
     detect_balls_time = time.time()
-    ball_detected = ball_detection(stretched_img, model)
+    ball_detected = ball_detection(s_img, model)
     print("ball detection: ", ball_detected)
-    end_ball_detect_time = time.time()  
+    end_ball_detect_time = time.time()
     print(f'ball detect time: {end_ball_detect_time - detect_balls_time:.2f} seconds')
-    
+
     end_tot_time = time.time()
     print(f'total algorithem time: {end_tot_time - tot_time:.2f} seconds')
-    return ball_lst_from_pixel_to_cm(ball_detected)
-
-    
-
+    return ball_detected
 
 
 if __name__ == '__main__':

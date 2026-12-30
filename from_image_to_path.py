@@ -1,18 +1,15 @@
-#import np_image_processing
-#import full_image_processing
-import image_processing_corner_with_numpy
+import np_image_processing
 import simulation.find_path 
-import simulation.vis
-import simulation.path_planner
-import time
+import simulation.edge_vis
 
+def main():
+    input_ball_to_hit = int(input(f"Enter what king=d of ball you want to heat: 0 - full, 1 - striped, 2 - black: "))
+    lst_stripped_balls, lst_full_balls, white_ball, black_ball = np_image_processing.main()
+    balls = (lst_stripped_balls, lst_full_balls, white_ball, black_ball)
+    positions, chosen, path = simulation.find_path .main(balls, input_ball_to_hit)
+    simulation.edge_vis.main(positions, input_ball_to_hit, chosen, path)
 
 if __name__ == '__main__':
-    while True:
-        ball_pixels = image_processing_corner_with_numpy.main()
-        #ball_pixels = np_image_processing.main()
-        #ball_pixels = full_image_processing.main()
-        input_positions, chosen, path = simulation.find_path.main(ball_pixels)
-        simulation.vis.main(input_positions, chosen, path)
+        main()
 
 
