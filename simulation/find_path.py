@@ -33,7 +33,7 @@ WIDTH_DISTANCE_BETWEEN_WHEELS = 17.77 # cm
 
 
 CUE_OFFSET = 10 # cm
-        
+
 
 # ============================================================================
 # Input
@@ -73,10 +73,10 @@ class Ball:
 
     def get_pos(self):
         return self.pos
-    
+
     def set_pos(self, pos):
             self.pos = pos
-    
+
     def __str__(self):
         return f"X {self.pos.x}, Y {self.pos.y}"
 
@@ -149,7 +149,7 @@ class Table:
                         return False
                     if is_between_two_points(v2, intersection[0], intersection[1]):
                         return False
-                    
+
         return True
 
     def get_wheels_position(self, pos: Point, theta: float):
@@ -172,45 +172,42 @@ class Table:
         return wheels
 
     def can_robot_pass(self, v1: Point, v2: Point, forbidden_areas : List[Union[Circle, Line]]) -> bool:
-        theta = math.atan2(v2.y - v1.y, v2.x - v1.x)
-        wheels_pos_v1 = self.get_wheels_position(v1, theta)
-        wheels_pos_v2 = self.get_wheels_position(v2, theta)
-        left = [wheels_pos_v1[0], wheels_pos_v2[2], wheels_pos_v2[0], wheels_pos_v2[2]]
-        right = [wheels_pos_v1[1], wheels_pos_v2[3], wheels_pos_v1[3], wheels_pos_v2[1]]
-        return (self.is_edge_valid(left[0], left[1], forbidden_areas)
-                and self.is_edge_valid(left[2], left[3], forbidden_areas)
-                and self.is_edge_valid(right[0], right[1], forbidden_areas)
-                and self.is_edge_valid(right[2], right[3], forbidden_areas))
+        wheels_pos_v1 = self.get_wheels_position(v1, 0)
+        wheels_pos_v2 = self.get_wheels_position(v2, 0)
+
+        return (self.is_edge_valid(wheels_pos_v1[0], wheels_pos_v2[0], forbidden_areas)
+                and self.is_edge_valid(wheels_pos_v1[1], wheels_pos_v2[1], forbidden_areas)
+                and self.is_edge_valid(wheels_pos_v1[2], wheels_pos_v2[2], forbidden_areas)
+                and self.is_edge_valid(wheels_pos_v1[3], wheels_pos_v2[3], forbidden_areas))
 
     def find_shortest_path(self, chosen_point = Point(-1, -1)):
         HEIGHT_DELTA = 8 #cm
         WIDTH_DELTA = 8 #cm
 
-
         initial = Point(self.robot.get_pos()[0], self.robot.get_pos()[1])
         cue = self.cue_ball.get_pos()
         end = (cue.x, cue.y)
-        
+
         forbidden_areas = find_forbidden_areas(self, WHEEL_RADIUS, False)
         G = Graph()
         initial_node = G.add_node(initial)
         end_node = G.add_node(cue)
         curr_edge = Edge(initial_node, end_node, two_point_dist(initial_node.point, end_node.point))
-        
+
         if self.can_robot_pass(curr_edge.v1.point, curr_edge.v2.point, forbidden_areas):
             G.add_edge(curr_edge)
-        
+
         for x in range(int(ROBOT_RADIUS), int(TABLE_WIDTH) - int(ROBOT_RADIUS), WIDTH_DELTA):
             for y in range(int(ROBOT_RADIUS), int(TABLE_LENGTH) - int(ROBOT_RADIUS), HEIGHT_DELTA):
                 curr_point = Point(x, y)
                 curr_node = G.add_node(curr_point)
-                
+
                 for node in G.nodes:
                     curr_edge = Edge(curr_node, node, two_point_dist(curr_node.point, node.point))
                     if self.can_robot_pass(curr_edge.v1.point, curr_edge.v2.point, forbidden_areas):
                         G.add_edge(curr_edge)
         predecessors = G.dijkstra()
-        
+
         path = retrace(predecessors)
 
         if path != -9999:
@@ -223,9 +220,18 @@ class Table:
             for point in point_path:
                 coor_path.append((point.x, point.y))
 
-        
             return G.edges, G.nodes, coor_path
         return G.edges, G.nodes, path
+
+def add_rotation_to_the_end_of_path(path, target_ball):
+    end_point = path[-1][0]
+    print(end_point)
+    target_point = (target_ball.pos.x, target_ball.pos.y)
+    theta = math.atan2(target_point[1] - end_point[1], target_point[0] - end_point[0])
+    new_path = []
+    for lst in path:
+        new_path.append(lst)
+    return new_path + [[(-1, theta)]]
 
 def retrace(lst):
     try:
@@ -409,7 +415,7 @@ def is_way_free_of_lines(point1 : Point, point2 : Point, forbidden_areas : List[
     for area in forbidden_areas:
         if isinstance(area, Line):
             intersections = find_intersections_two_lines(area.p1, area.p2, point1, point2)
-            
+
             if len(intersections) == 1:
                 if is_between_two_points(intersections[0], point1, point2):
                     return False
@@ -437,7 +443,7 @@ def choose_ball_and_pocket_to_heat(table : Table, full_or_stripped = 0) -> List[
         my_balls = table.striped_balls
     else:
         my_balls = [table.black_ball]
-        
+
     for ball in my_balls:
         ball_pos = ball.pos
         d1 = calc_distance(cue_ball_pos, ball_pos)
@@ -498,22 +504,24 @@ def format_input_positions(positions, ball_to_hit):
 def main(input_positions, ball_to_hit = 0):
     lst_stripped_balls, lst_full_balls, white_ball, black_ball = format_input_positions(input_positions, ball_to_hit)
     table = initialise_table(lst_stripped_balls, lst_full_balls, white_ball, black_ball)
-    
+
     t1 = time.time()
     chosen = choose_ball_and_pocket_to_heat(table, ball_to_hit)
     t2 = time.time()
+
     if chosen:
         path = table.find_shortest_path(chosen[0].get_pos())
+        path = add_rotation_to_the_end_of_path(path, chosen[0])
         t3 = time.time()
         print(f"choose time: {t2-t1} \n path time: {t3-t2}")
         return [[lst_stripped_balls, lst_full_balls, white_ball, black_ball], [(chosen[0].pos.x,chosen[0].pos.y) , (chosen[1].pos.x, chosen[1].pos.y)], path]
-        
-    else:
 
-        path = table.find_shortest_path()
-        t3 = time.time()
-        print(f"choose time: {t2-t1} \n path time: {t3-t2}")
-        return [[lst_stripped_balls, lst_full_balls, white_ball, black_ball], [] , path]
+    # else:
+    #     path = table.find_shortest_path()
+    #     path = add_rotation_to_the_end_of_path(path)
+    #     t3 = time.time()
+    #     print(f"choose time: {t2-t1} \n path time: {t3-t2}")
+    #     return [[lst_stripped_balls, lst_full_balls, white_ball, black_ball], [] , path]
 
 
 # ============================================================================
@@ -521,13 +529,8 @@ def main(input_positions, ball_to_hit = 0):
 # ============================================================================
 if __name__ == "__main__":
     input_positions = generate_random_positions()
-    t = initialise_table(input_positions)
-    robot_center =  Point(5, 0)
-    wheels = t.get_wheels_position(robot_center, 0.0)
-    circle = Circle(Point(50, 0), BALL_RADIUS)
-    for w in wheels:
-        print(w)
-    #print(t.can_robot_pass(Point(5, 5), Point(, ), [circle]))
+    t = initialise_table(input_positions[0:8], input_positions[8:14], input_positions[14], input_positions[15])
 
 
-    
+
+

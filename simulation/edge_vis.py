@@ -23,6 +23,15 @@ WHEEL_WIDTH_PX = cm_to_pixel(fp.WHEEL_WIDTH)
 BALL_COUNT = 16
 BACKGROUND_COLOR = (50, 50, 50)
 
+def normalize_angle(angle):
+    """מנרמל זווית לטווח [-pi, pi]."""
+    return (angle + math.pi) % (2 * math.pi) - math.pi
+
+def lerp_angle(start_angle, end_angle, t):
+    """אינטרפולציה קצרה וחלקה בין שתי זוויות."""
+    diff = normalize_angle(end_angle - start_angle)
+    return normalize_angle(start_angle + diff * t)
+
 def compute_robot_wheels_world(pos_x, pos_y, theta):
     """מחשב את מיקום 4 הגלגלים במערכת הקואורדינטות של השולחן סביב מרכז הרובוט."""
     half_l = fp.LENGTH_DISTANCE_BETWEEN_WHEELS / 2
@@ -96,6 +105,23 @@ def generate_random_positions():
         for _ in range(16)
     ]
 
+def extract_path_and_rotation(raw_path):
+    """מפריד בין נקודות הנסיעה לבין פקודת הסיבוב הסופית (-1, angle)."""
+    if raw_path == -9999 or not raw_path:
+        return raw_path, False, 0.0
+
+    path_list = list(raw_path)
+    has_rotation = False
+    target_theta = 0.0
+    if len(path_list) >= 2 and path_list[-1][0] == -1:
+        has_rotation = True
+        target_theta = path_list[-1][1]
+        # אם הזווית אצלך בדמעלות ולא ברדיאנים, החליפי לשורה הבאה:
+        # target_theta = math.radians(path_list[-1][1])
+        path_list = path_list[:-1]
+
+    return path_list, has_rotation, target_theta
+
 def main(input_positions, input_ball_to_hit, chosen, path):
     lst_stripped_balls, lst_full_balls, white_ball, black_ball = input_positions
     pygame.init()
@@ -114,10 +140,13 @@ def main(input_positions, input_ball_to_hit, chosen, path):
         ball_images.append(ball_image)
 
     edges = path[0]
-    final_path = path[2]
+    final_path, has_final_rotation, target_theta = extract_path_and_rotation(path[2])
 
     seg_index = 0
     t = 0.0
+    rotating_at_end = False
+    rot_t = 0.0
+    rot_speed_rad_per_sec = math.radians(120.0)  # מהירות סיבוב במקום 🔁
     speed_cm_per_sec = 35.0
     paused = False
     show_safety = True
@@ -137,6 +166,8 @@ def main(input_positions, input_ball_to_hit, chosen, path):
                 elif event.key == pygame.K_r:
                     seg_index = 0
                     t = 0.0
+                    rotating_at_end = False
+                    rot_t = 0.0
                 elif event.key == pygame.K_s:
                     show_safety = not show_safety
                 elif event.key == pygame.K_t:
@@ -145,23 +176,23 @@ def main(input_positions, input_ball_to_hit, chosen, path):
                     show_edges = not show_edges
                 elif event.key == pygame.K_n:
                     input_positions = generate_random_positions()
-                    input_positions, chosen, path = fp.main(input_positions, input_ball_to_hit)
+                    input_positions, chosen, path = fp.main([input_positions[0:8], input_positions[8:14], input_positions[14], input_positions[15]], input_ball_to_hit)
                     edges = path[0]
-                    final_path = path[2]
+                    final_path, has_final_rotation, target_theta = extract_path_and_rotation(path[2])
                     seg_index = 0
                     t = 0.0
+                    rotating_at_end = False
+                    rot_t = 0.0
 
         screen.fill(BACKGROUND_COLOR)
         screen.blit(table_image, (0, 0))
 
         if show_safety:
-            draw_safety_circles(screen,lst_stripped_balls+lst_full_balls+[black_ball])
+            draw_safety_circles(screen, lst_stripped_balls + lst_full_balls + [black_ball])
 
-        # ציור כל הקשתות המאושרות בגרף לפני בחירת המסלול
         if show_edges:
             draw_approved_edges(screen, edges)
 
-        # ציור הכדורים
         for ball in lst_full_balls:
             if ball != (0, 0):
                 screen.blit(ball_images[0], (cm_to_pixel(ball[0]) - BALL_RADIUS, cm_to_pixel(ball[1]) - BALL_RADIUS))
@@ -171,10 +202,8 @@ def main(input_positions, input_ball_to_hit, chosen, path):
                 screen.blit(ball_images[9], (cm_to_pixel(ball[0]) - BALL_RADIUS, cm_to_pixel(ball[1]) - BALL_RADIUS))
 
         screen.blit(ball_images[7], (cm_to_pixel(black_ball[0]) - BALL_RADIUS, cm_to_pixel(black_ball[1]) - BALL_RADIUS))
-
         screen.blit(ball_images[15], (cm_to_pixel(white_ball[0]) - BALL_RADIUS, cm_to_pixel(white_ball[1]) - BALL_RADIUS))
 
-        # ציור הכדור הנבחר והחור הנבחר
         if chosen:
             chosen_ball = chosen[0]
             chosen_pocket = chosen[1]
@@ -188,7 +217,6 @@ def main(input_positions, input_ball_to_hit, chosen, path):
                              (cm_to_pixel(chosen_ball[0]), cm_to_pixel(chosen_ball[1])),
                              (cm_to_pixel(chosen_pocket[0]), cm_to_pixel(chosen_pocket[1])), 2)
 
-        # ציור המסלול הנבחר והגלגלים
         if final_path != -9999 and len(final_path) > 1:
             for i in range(len(final_path) - 1):
                 p1 = final_path[i]
@@ -198,30 +226,48 @@ def main(input_positions, input_ball_to_hit, chosen, path):
                                  (cm_to_pixel(p2[0]), cm_to_pixel(p2[1])), 3)
 
                 if show_wheel_tracks:
-                    theta = math.atan2(p2[1] - p1[1], p2[0] - p1[0])
-                    w1 = compute_robot_wheels_world(p1[0], p1[1], theta)
-                    w2 = compute_robot_wheels_world(p2[0], p2[1], theta)
-                    pygame.draw.line(screen, (0, 220, 255), (cm_to_pixel(w1[0][0]), cm_to_pixel(w1[0][1])), (cm_to_pixel(w2[2][0]), cm_to_pixel(w2[2][1])), 1)
-                    pygame.draw.line(screen, (0, 220, 255), (cm_to_pixel(w1[2][0]), cm_to_pixel(w1[2][1])), (cm_to_pixel(w2[0][0]), cm_to_pixel(w2[0][1])), 1)
-                    pygame.draw.line(screen, (255, 100, 200), (cm_to_pixel(w1[1][0]), cm_to_pixel(w1[1][1])), (cm_to_pixel(w2[3][0]), cm_to_pixel(w2[3][1])), 1)
-                    pygame.draw.line(screen, (255, 100, 200), (cm_to_pixel(w1[3][0]), cm_to_pixel(w1[3][1])), (cm_to_pixel(w2[1][0]), cm_to_pixel(w2[1][1])), 1)
+                    w1 = compute_robot_wheels_world(p1[0], p1[1], 0)
+                    w2 = compute_robot_wheels_world(p2[0], p2[1], 0)
+                    pygame.draw.line(screen, (0, 220, 255), (cm_to_pixel(w1[0][0]), cm_to_pixel(w1[0][1])), (cm_to_pixel(w2[0][0]), cm_to_pixel(w2[0][1])), 1)
+                    pygame.draw.line(screen, (0, 220, 255), (cm_to_pixel(w1[2][0]), cm_to_pixel(w1[2][1])), (cm_to_pixel(w2[2][0]), cm_to_pixel(w2[2][1])), 1)
+                    pygame.draw.line(screen, (255, 100, 200), (cm_to_pixel(w1[1][0]), cm_to_pixel(w1[1][1])), (cm_to_pixel(w2[1][0]), cm_to_pixel(w2[1][1])), 1)
+                    pygame.draw.line(screen, (255, 100, 200), (cm_to_pixel(w1[3][0]), cm_to_pixel(w1[3][1])), (cm_to_pixel(w2[3][0]), cm_to_pixel(w2[3][1])), 1)
 
             p_start = final_path[seg_index]
             p_end = final_path[seg_index + 1]
             seg_len = math.hypot(p_end[0] - p_start[0], p_end[1] - p_start[1])
-            theta = math.atan2(p_end[1] - p_start[1], p_end[0] - p_start[0])
 
-            if not paused and seg_len > 0:
-                t += (speed_cm_per_sec * dt) / seg_len
-                if t >= 1.0:
-                    if seg_index < len(final_path) - 2:
+            if not paused:
+                if not rotating_at_end:
+                    if seg_len > 0:
+                        t += (speed_cm_per_sec * dt) / seg_len
+                        if t >= 1.0:
+                            if seg_index < len(final_path) - 2:
+                                seg_index += 1
+                                t = 0.0
+                            else:
+                                t = 1.0
+                                if has_final_rotation:
+                                    rotating_at_end = True
+                                    rot_t = 0.0
+                    elif seg_index < len(final_path) - 2:
                         seg_index += 1
                         t = 0.0
-                    else:
-                        t = 1.0
+                    elif has_final_rotation:
+                        rotating_at_end = True
+                        rot_t = 0.0
+                else:
+                    angle_diff = abs(normalize_angle(target_theta - 0.0))
+                    duration = max(angle_diff / rot_speed_rad_per_sec, 1e-6)
+                    rot_t = min(1.0, rot_t + dt / duration)
 
-            cur_x = p_start[0] + (p_end[0] - p_start[0]) * t
-            cur_y = p_start[1] + (p_end[1] - p_start[1]) * t
+            if rotating_at_end:
+                cur_x, cur_y = final_path[-1]
+                cur_theta = lerp_angle(0.0, target_theta, rot_t)
+            else:
+                cur_x = p_start[0] + (p_end[0] - p_start[0]) * t
+                cur_y = p_start[1] + (p_end[1] - p_start[1]) * t
+                cur_theta = 0.0
 
             draw_rotated_rect(
                 screen,
@@ -230,7 +276,7 @@ def main(input_positions, input_ball_to_hit, chosen, path):
                 cm_to_pixel(cur_y),
                 ROBOT_LENGTH,
                 ROBOT_WIDTH,
-                theta,
+                cur_theta,
                 border_width=0
             )
             draw_rotated_rect(
@@ -240,11 +286,11 @@ def main(input_positions, input_ball_to_hit, chosen, path):
                 cm_to_pixel(cur_y),
                 ROBOT_LENGTH,
                 ROBOT_WIDTH,
-                theta,
+                cur_theta,
                 border_width=2
             )
 
-            wheels = compute_robot_wheels_world(cur_x, cur_y, theta)
+            wheels = compute_robot_wheels_world(cur_x, cur_y, cur_theta)
             for idx, (wx, wy) in enumerate(wheels):
                 wheel_color = (0, 220, 255, 255) if idx in (0, 2) else (255, 100, 200, 255)
                 draw_rotated_rect(
@@ -254,15 +300,16 @@ def main(input_positions, input_ball_to_hit, chosen, path):
                     cm_to_pixel(wy),
                     WHEEL_LENGTH_PX,
                     WHEEL_WIDTH_PX,
-                    theta,
+                    cur_theta,
                     border_width=0
                 )
         else:
             msg = font.render("CANT FIND PATH", True, (255, 50, 50))
             screen.blit(msg, (10, 35))
 
+        rot_status = f" | Rot: {math.degrees(target_theta):.1f}°" if has_final_rotation else ""
         info = font.render(
-            f"Edges: {len(edges)} | SPACE: Pause | R: Restart | S: Safety | T: Tracks | E: Edges | N: New Board",
+            f"Edges: {len(edges)}{rot_status} | SPACE: Pause | R: Restart | S: Safety | T: Tracks | E: Edges | N: New Board",
             True,
             (255, 255, 255)
         )
@@ -274,7 +321,8 @@ def main(input_positions, input_ball_to_hit, chosen, path):
     sys.exit()
 
 if __name__ == '__main__':
-    input_ball_to_hit = int(input(f"Enter what king=d of ball you want to heat: 0 - full, 1 - striped, 2 - black: "))
+    input_ball_to_hit = int(input(f"Enter what kind of ball you want to heat: 0 - full, 1 - striped, 2 - black: "))
     input_positions = generate_random_positions()
-    input_positions, chosen, path = fp.main(input_positions, input_ball_to_hit)
+    input_positions, chosen, path = fp.main([input_positions[0:8], input_positions[8:14], input_positions[14], input_positions[15]],
+                                            input_ball_to_hit)
     main(input_positions, input_ball_to_hit, chosen, path)

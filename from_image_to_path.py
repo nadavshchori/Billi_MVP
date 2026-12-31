@@ -1,6 +1,7 @@
 import np_image_processing
 import simulation.find_path 
 import simulation.edge_vis
+import webcam
 
 def main():
     input_ball_to_hit = int(input(f"Enter what kind of ball you want to heat: 0 - full, 1 - striped, 2 - black: "))

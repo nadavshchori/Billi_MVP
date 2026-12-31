@@ -224,11 +224,9 @@ def ball_lst_from_pixel_to_cm(lst_all_balls_pixels):
         new_lst.append((lst_all_balls_pixels[i][0] / 4, lst_all_balls_pixels[i][1] / 4))
     return new_lst
 
-def main():
+def main(src_path):
     model = YOLO("yoloe-26n-seg.pt")
     model.set_classes(["billiard ball on green background maybe near other balls"])
-    #src_path = input("Enter the source image path: ")
-    src_path = 'photo1.jpg'
     src_img = cv2.imread(src_path)
     corners = find_corners(src_img)
     im = four_point_perspective_transformation(src_img, corners)
