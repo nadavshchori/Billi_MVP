@@ -12,7 +12,7 @@ TABLE_HEIGHT = 150  # (cm)
 SCREEN_WIDTH = TABLE_WIDTH * 4
 SCREEN_HEIGHT = TABLE_HEIGHT * 4
 
-CORNER_OFFSETS = [(53, -45), (-46, -45), (-46, 48), (53, 48)]
+CORNER_OFFSETS = [(53, -45), (-46, -45), (46, 48), (-53, 48)]
 
 # ---------------------------------------------
 # Image Transformation
@@ -45,6 +45,27 @@ def straighten_image(image, corners):
     rotated_image = cv2.warpAffine(image, rotation_matrix, (width, height))
     return rotated_image
 
+def rearrange(corners):
+    good_order = [0,0,0,0]
+    for cor in corners:
+        if cor[0][0][1] > 960/2:
+
+            if cor[0][0][0] < 1280/2:
+                good_order[0] = cor
+
+            else:
+                good_order[1] = cor
+
+        else:
+            if cor[0][0][0] < 1280/2:
+                good_order[2] = cor
+
+            else:
+                good_order[3] = cor
+    return good_order
+
+
+
 def find_corners(image):
     if image is None:
         raise ValueError("Image not loaded. Please check the image path.")
@@ -59,11 +80,10 @@ def find_corners(image):
     detector = cv2.aruco.ArucoDetector(aruco_dict, parameters)
 
     corners, ids, rejected = detector.detectMarkers(gray)
+    corners = rearrange(corners)
     corners_table = []
     for i in range(len(corners)):
-        corners_table.append((int(corners[i][0][0][0]) + CORNER_OFFSETS[i][0],
-                              int(corners[i][0][0][1]) + CORNER_OFFSETS[i][1]))
-
+        corners_table.append((corners[i][0, 0, 0] + CORNER_OFFSETS[i][0], corners[i][0, 0 ,1] + CORNER_OFFSETS[i][1]))
     return corners_table
 
 
@@ -78,12 +98,15 @@ def crop_image(image, corners):
     return image
 
 def four_point_perspective_transformation(src_img, corners):
-    pts1 = np.float32([corners[2], corners[3], corners[1], corners[0]])
+    pts1 = np.float32([corners[3], corners[2], corners[1], corners[0]])
     pts2 = np.float32([[0, 0], [SCREEN_WIDTH, 0], [0, SCREEN_HEIGHT], [SCREEN_WIDTH, SCREEN_HEIGHT]])
 
     M = cv2.getPerspectiveTransform(pts1, pts2)
 
     dst = cv2.warpPerspective(src_img, M, (SCREEN_WIDTH, SCREEN_HEIGHT))
+
+    plt.imshow(dst)
+    plt.show()
     return dst
 
 # ---------------------------------------------
@@ -149,19 +172,19 @@ def convert_to_binary_img_black(img):
     return out
 
 # ->
-def detect_striped_or_full(img):
+def calc_white(img):
     hsv_img = cv2.cvtColor(img, cv2.COLOR_BGR2HSV_FULL)
     white_pixels_counter = 0
 
     for i in range(hsv_img.shape[0]):
         for j in range(hsv_img.shape[1]):
-            if hsv_img[i, j, 2] >= 230 and hsv_img[i, j, 1] <= 60:
+            if hsv_img[i, j, 2] >= 230 and hsv_img[i, j, 1] <= 100:
                 white_pixels_counter += 1
 
-    # print(white_pixels_counter)
-    # cv2.imshow('b', img)
-    # cv2.waitKey(0)
-    # cv2.destroyAllWindows()
+    print(white_pixels_counter)
+    cv2.imshow('b', img)
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
 
     return white_pixels_counter
 
@@ -173,7 +196,7 @@ def striped_full_or_white(lst_ball_images_and_boxes, black_ball):
         ball_box = lst_ball_images_and_boxes[i][1]
         center = find_center_box(ball_box)
         im = lst_ball_images_and_boxes[i][0]
-        white_value = detect_striped_or_full(im)
+        white_value = calc_white(im)
         if center != black_ball:
             if white_value > 20:
                 striped[(white_value, i)] = center
@@ -234,4 +257,4 @@ def main(src_path):
     return ball_detected
 
 if __name__ == '__main__':
-    main()
+    main("photo1.jpg")
