@@ -4,10 +4,6 @@ import simulation.edge_vis
 import webcam
 import socket
 
-12
-23
-5
-
 def formate_path(path):
     output = ''
     output += f"{int(path[0][1])} {int(path[0][0])} 0"
@@ -21,14 +17,16 @@ def formate_path(path):
 def main():
     input_ball_to_hit = int(input(f"Enter what kind of ball you want to hit: 0 - full, 1 - striped, 2 - black: "))
     img = webcam.main()
-    img = "photo1.jpg"
+    #img = "photo1.jpg"
     lst_stripped_balls, lst_full_balls, white_ball, black_ball = np_image_processing.main(img)
     balls = (lst_stripped_balls, lst_full_balls, white_ball, black_ball)
     positions, chosen, path = simulation.find_path.main(balls, input_ball_to_hit)
-    #simulation.edge_vis.main(positions, input_ball_to_hit, chosen, path)
-    return formate_path(path[2])
+    simulation.edge_vis.main(positions, input_ball_to_hit, chosen, path)
+    #return formate_path(path[2])
 
 if __name__ == '__main__':
+    main()
+    """
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.connect(('10.245.133.50', 5000))
 
@@ -48,6 +46,7 @@ if __name__ == '__main__':
 
         print(result.decode())
     print(message)
+    """
 
 
 

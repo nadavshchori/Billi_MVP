@@ -167,8 +167,10 @@ def calc_white(img):
 
     for i in range(hsv_img.shape[0]):
         for j in range(hsv_img.shape[1]):
-            if hsv_img[i, j, 2] >= 230 and hsv_img[i, j, 1] <= 60:
+            if hsv_img[i, j, 2] >= 200 and hsv_img[i, j, 1] <= 70:
                 white_pixels_counter += 1
+
+    print(white_pixels_counter)
     return white_pixels_counter
 
 def striped_full_or_white(lst_ball_images_and_boxes, black_ball):
@@ -181,7 +183,7 @@ def striped_full_or_white(lst_ball_images_and_boxes, black_ball):
         im = lst_ball_images_and_boxes[i][0]
         white_value = calc_white(im)
         if center != black_ball:
-            if white_value > 50:
+            if white_value > 45:
                 striped[(white_value, i)] = center
             else:
                 full[(white_value, i)] = center
