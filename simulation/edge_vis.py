@@ -110,16 +110,15 @@ def extract_path_and_rotation(raw_path):
     if raw_path == -9999 or not raw_path:
         return raw_path, False, 0.0
 
-    path_list = list(raw_path)
+    path_list = raw_path
     has_rotation = False
     target_theta = 0.0
     if len(path_list) >= 2 and path_list[-1][0] == -1:
         has_rotation = True
         target_theta = path_list[-1][1]
-        # אם הזווית אצלך בדמעלות ולא ברדיאנים, החליפי לשורה הבאה:
+        # אם הזווית אצלך במעלות ולא ברדיאנים, החליפי לשורה הבאה:
         # target_theta = math.radians(path_list[-1][1])
         path_list = path_list[:-1]
-
     return path_list, has_rotation, target_theta
 
 def main(input_positions, input_ball_to_hit, chosen, path):

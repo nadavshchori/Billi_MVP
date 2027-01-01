@@ -6,13 +6,14 @@ from scipy import signal
 import time
 import matplotlib.pyplot as plt
 import math
+import webcam
 
 TABLE_WIDTH = 280  # (cm)
 TABLE_HEIGHT = 150  # (cm)
 SCREEN_WIDTH = TABLE_WIDTH * 4
 SCREEN_HEIGHT = TABLE_HEIGHT * 4
 
-CORNER_OFFSETS = [(53, -45), (-46, -45), (46, 48), (-53, 48)]
+CORNER_OFFSETS = [(-10, -45), (30, -43), (-30, 40), (40,40)]
 
 # ---------------------------------------------
 # Image Transformation
@@ -82,31 +83,20 @@ def find_corners(image):
     corners, ids, rejected = detector.detectMarkers(gray)
     corners = rearrange(corners)
     corners_table = []
+
     for i in range(len(corners)):
         corners_table.append((corners[i][0, 0, 0] + CORNER_OFFSETS[i][0], corners[i][0, 0 ,1] + CORNER_OFFSETS[i][1]))
     return corners_table
 
 
-def crop_image(image, corners):
-    image_arr = np.array(image)
-
-    # Crop image
-    image = image_arr[corners[0][0]:corners[1][0], corners[0][1]:corners[3][1]]
-    # Convert array to image
-    # image1 = Image.fromarray(image_arr)
-
-    return image
-
 def four_point_perspective_transformation(src_img, corners):
-    pts1 = np.float32([corners[3], corners[2], corners[1], corners[0]])
+    pts1 = np.float32([corners[2], corners[3], corners[0], corners[1]])
     pts2 = np.float32([[0, 0], [SCREEN_WIDTH, 0], [0, SCREEN_HEIGHT], [SCREEN_WIDTH, SCREEN_HEIGHT]])
 
     M = cv2.getPerspectiveTransform(pts1, pts2)
 
     dst = cv2.warpPerspective(src_img, M, (SCREEN_WIDTH, SCREEN_HEIGHT))
 
-    plt.imshow(dst)
-    plt.show()
     return dst
 
 # ---------------------------------------------
@@ -149,7 +139,6 @@ def shade_check(lst_ball_images_and_boxes):
             ball_box2 = img_and_box2[1]
             center2 = find_center_box(ball_box2)
             if center1 != center2 and abs(center1[0] - center2[0]) < 50 and abs(center1[1] - center2[1]) < 50:
-                # print("shade detected")
                 if ball_box1.conf.item() < img_and_box2[2]:
                     img_and_box1 = None
                 else:
@@ -178,14 +167,8 @@ def calc_white(img):
 
     for i in range(hsv_img.shape[0]):
         for j in range(hsv_img.shape[1]):
-            if hsv_img[i, j, 2] >= 230 and hsv_img[i, j, 1] <= 100:
+            if hsv_img[i, j, 2] >= 230 and hsv_img[i, j, 1] <= 60:
                 white_pixels_counter += 1
-
-    print(white_pixels_counter)
-    cv2.imshow('b', img)
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
-
     return white_pixels_counter
 
 def striped_full_or_white(lst_ball_images_and_boxes, black_ball):
@@ -198,7 +181,7 @@ def striped_full_or_white(lst_ball_images_and_boxes, black_ball):
         im = lst_ball_images_and_boxes[i][0]
         white_value = calc_white(im)
         if center != black_ball:
-            if white_value > 20:
+            if white_value > 50:
                 striped[(white_value, i)] = center
             else:
                 full[(white_value, i)] = center
@@ -257,4 +240,5 @@ def main(src_path):
     return ball_detected
 
 if __name__ == '__main__':
-    main("photo1.jpg")
+    img = webcam.main()
+    lst_stripped_balls, lst_full_balls, white_ball, black_ball = main(img)

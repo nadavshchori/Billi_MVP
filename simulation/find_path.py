@@ -99,7 +99,7 @@ def if_valid_robot_location(pos: Point):
 
 class Robot:
     def __init__(self):
-        self.pos = (ROBOT_WIDTH / 2, ROBOT_LENGTH / 2) # center of the robot
+        self.pos = (ROBOT_WIDTH / 2, TABLE_WIDTH - ROBOT_LENGTH / 2) # center of the robot
         self.theta = 0 # Angle between the robot's orientation and the x-axis
     def get_pos(self):
         return self.pos
@@ -224,14 +224,12 @@ class Table:
         return G.edges, G.nodes, path
 
 def add_rotation_to_the_end_of_path(path, target_ball):
-    end_point = path[-1][0]
-    print(end_point)
+    end_point = path[-1][-1]
     target_point = (target_ball.pos.x, target_ball.pos.y)
-    theta = math.atan2(target_point[1] - end_point[1], target_point[0] - end_point[0])
-    new_path = []
-    for lst in path:
-        new_path.append(lst)
-    return new_path + [[(-1, theta)]]
+    theta = round(math.atan2(target_point[1] - end_point[1], target_point[0] - end_point[0]), 3)
+    new_path = path[-1] + [(-1, theta)]
+    new_full_path = (path[0], path[1], new_path)
+    return new_full_path
 
 def retrace(lst):
     try:
@@ -512,8 +510,6 @@ def main(input_positions, ball_to_hit = 0):
     if chosen:
         path = table.find_shortest_path(chosen[0].get_pos())
         path = add_rotation_to_the_end_of_path(path, chosen[0])
-        t3 = time.time()
-        print(f"choose time: {t2-t1} \n path time: {t3-t2}")
         return [[lst_stripped_balls, lst_full_balls, white_ball, black_ball], [(chosen[0].pos.x,chosen[0].pos.y) , (chosen[1].pos.x, chosen[1].pos.y)], path]
 
     # else:
